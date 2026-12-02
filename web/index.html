@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f5f7"><meta name="description" content="Takt — an explainable personal planner powered by Symbolic AI.">
+  <title>Takt Calendar</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="Takt home"><span class="brand-mark" aria-hidden="true"><span></span></span><span>Takt</span></a>
+    <nav aria-label="Main navigation">
+      <button class="nav-item active" data-view="schedule" aria-current="page"><span class="nav-icon nav-calendar" aria-hidden="true"></span>My Calendar</button>
+      <button class="nav-item" data-view="inbox"><span class="nav-icon nav-inbox" aria-hidden="true"></span>Inbox</button>
+      <button class="nav-item" data-view="habits"><span class="nav-icon nav-habits" aria-hidden="true">↻</span>Habits</button>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <h1 id="page-title">My Calendar</h1>
+      <div class="topbar-actions">
+        <span class="timezone">Shanghai · UTC+8</span>
+        <button id="open-settings" class="settings-link" aria-label="Open settings"><span aria-hidden="true">⚙</span> Settings</button>
+      </div>
+    </header>
+    <div class="content">
+      <div id="public-demo-note" class="demo-banner" hidden><strong>Public demo</strong><span>Changes are shared. Use sample details.</span></div>
+      <div id="global-message" class="notice" role="status" hidden></div>
+
+      <section id="schedule-view">
+        <div id="demo-banner" class="demo-banner" hidden><div><span class="pill">Demo</span><span>A sample study week. Try editing a task or adding a meeting.</span></div><div class="demo-actions"><button class="text-button" id="use-plan">Use this plan</button><button class="text-button" id="start-clean">Start empty ↗</button></div></div>
+        <div class="workspace-grid">
+          <section class="calendar-card" aria-label="Calendar schedule">
+            <div class="calendar-toolbar">
+              <h2 id="date-range"></h2>
+              <div class="calendar-actions">
+                <div class="range-control" aria-label="Navigate the calendar" role="group">
+                  <button class="icon-button" id="prev-range" aria-label="Previous period"><span aria-hidden="true">‹</span></button>
+                  <button class="subtle" id="go-today">Today</button>
+                  <button class="icon-button" id="next-range" aria-label="Next period"><span aria-hidden="true">›</span></button>
+                </div>
+                <select id="calendar-range" aria-label="Planning horizon"><option value="1">Day</option><option value="7">Week</option><option value="14">2 weeks</option><option value="31">Month</option></select>
+                <button class="primary" id="plan-button">Build plan</button>
+              </div>
+            </div>
+            <div class="calendar-legend" aria-label="Calendar key">
+              <span><i class="legend-dot planned"></i> Tasks</span>
+              <span><i class="legend-dot fixed"></i> Commitments</span>
+              <span><i class="legend-dot habit"></i> Habits</span>
+              <span><i class="legend-dot rest"></i> Lunch</span>
+              <span id="plan-state" class="plan-state" role="status"></span>
+            </div>
+            <details class="view-example">
+              <summary>Example · Fit a task around a class</summary>
+              <p>Use <strong>New task</strong> to add “Draft report outline,” estimate 45 minutes and set a Friday deadline. A class from Google Calendar, or one added under <strong>Events</strong>, keeps its time. Choose <strong>Build plan</strong> to look for a free slot before the deadline.</p>
+            </details>
+            <div class="calendar-scroll" tabindex="0" role="region" aria-label="Calendar time grid"><div id="calendar" class="calendar"></div></div>
+            <div class="calendar-footer">
+              <div class="plan-summary" id="summary-cards"></div>
+              <div class="footer-actions"><button class="text-button" id="why-plan-link">Why this plan</button><button class="text-button" id="export-ics">Export</button></div>
+            </div>
+          </section>
+          <aside class="task-panel" aria-label="Tasks and events">
+            <div class="panel-header">
+              <h2 id="task-panel-title">My tasks <span id="task-count" class="count-badge"></span></h2>
+              <button class="primary" id="add-task-side"><span aria-hidden="true">+</span> New task</button>
+              <button class="primary" id="add-event" hidden><span aria-hidden="true">+</span> New event</button>
+            </div>
+            <div class="panel-tabs" role="group" aria-label="Calendar sidebar">
+              <button class="panel-tab active" data-list="tasks" aria-pressed="true">Tasks</button>
+              <button class="panel-tab" data-list="events" aria-pressed="false">Events</button>
+            </div>
+            <div id="task-list"></div>
+          </aside>
+        </div>
+        <section id="unscheduled-section" class="card unscheduled-section" hidden></section>
+      </section>
+
+      <section id="habits-view" hidden>
+        <div class="habit-intro"><p class="muted">Set a fixed time or let Takt find time for each session.</p><button class="primary" id="add-habit">＋ New habit</button></div>
+        <div class="habit-presets">
+          <button class="subtle" data-habit-preset="sleep">☾ Sleep routine</button>
+          <button class="subtle" data-habit-preset="gym">↗ Gym routine</button>
+          <button class="subtle" data-habit-preset="study">◇ Study sessions</button>
+        </div>
+        <details class="view-example">
+          <summary>Examples · Sleep at 23:00 or gym three times a week</summary>
+          <p>Choose <strong>Sleep routine</strong> to reserve 23:00–07:00 every night. Use <strong>Gym routine</strong> for three flexible 60-minute sessions per week with at least one full day between them. Adjust the days or hours before saving.</p>
+        </details>
+        <div id="habits-list" class="habits-grid"></div>
+        <div class="card settings-card"><h2>Class schedules</h2><p class="muted">Include class schedules and other recurring events from Google Calendar.</p><button class="text-button" id="habits-calendar-link">Choose source calendars ↗</button></div>
+      </section>
+      <section id="inbox-view" hidden>
+        <div class="inbox-layout">
+          <div>
+            <section class="card inbox-capture">
+              <h2>Quick capture</h2>
+              <p class="muted">Save a rough note now. When you know what to do, turn it into a task for your calendar.</p>
+              <form id="inbox-form">
+                <input name="text" aria-label="Inbox note" maxlength="500" placeholder="For example, report for Friday…" required>
+                <button class="primary" type="submit">Add note</button>
+              </form>
+              <details class="view-example" open>
+                <summary>Example · From a note to a task</summary>
+                <p>Save “Report for Friday.” Choose <strong>Turn into task</strong> and rename it “Draft the report outline.” Set 45 minutes and a Friday deadline. When you save, the task appears in <strong>My Calendar</strong> and the note is marked <strong>Task created</strong>.</p>
+              </details>
+            </section>
+            <section class="card inbox-list-card">
+              <div class="section-row">
+                <h2>Captured notes <span id="inbox-count" class="count-badge"></span></h2>
+                <button class="text-button" id="archive-inbox" hidden>Clear converted</button>
+              </div>
+              <div id="inbox-list"></div>
+            </section>
+          </div>
+          <div>
+            <section class="card review-card"><h2>Daily highlight</h2><p class="muted">One result that would make today feel worthwhile.</p><div id="highlight-box"></div><button class="subtle" id="choose-highlight">Choose from tasks</button></section>
+            <section class="card review-card"><h2>Review checklist</h2><div class="review-checks"><span>Open inbox notes</span><strong id="review-inbox-open">—</strong><span>Projects without a next action</span><strong id="review-projects-open">—</strong><span>Tasks delayed repeatedly</span><strong id="review-delayed">—</strong></div><div class="review-actions"><button class="primary" data-review="daily">Complete daily review</button><button class="subtle" data-review="weekly">Complete weekly review</button></div><div id="last-review" class="muted small-copy"></div></section>
+          </div>
+        </div>
+      </section>
+      <section id="reasoning-view" hidden><div id="reasoning-content"></div></section>
+
+      <section id="settings-view" hidden>
+        <section class="card settings-card google-card" id="google-card"><div class="google-heading"><div><h2>Google Calendar</h2><p class="muted">Read your availability and keep task blocks up to date in a dedicated Takt calendar.</p></div><span class="status-tag" id="google-status">Not connected</span></div><div id="google-content"></div><details class="view-example"><summary>Example · Include your class schedule</summary><p>After connecting, select your university calendar as a source. Existing classes reserve time when you build your plan.</p></details><input type="file" id="google-client-file" accept=".json,application/json" hidden></section>
+        <form id="settings-form" class="settings-grid">
+          <section class="card settings-card"><h2>Your working hours</h2><p class="muted">Tasks are scheduled only within these hours.</p><div class="form-grid"><label>Day starts at<input type="time" name="work_start" step="900" required></label><label>Day ends at<input type="time" name="work_end" step="900" required></label></div><label class="field-label">Days for tasks</label><div id="weekdays" class="weekday-picker"></div><label class="check-label"><input name="lunch_enabled" type="checkbox"> Keep a lunch break</label><div class="form-grid"><label>Lunch starts at<input name="lunch_start" type="time" step="900" required></label><label>Lunch ends at<input name="lunch_end" type="time" step="900" required></label></div></section>
+          <section class="card settings-card"><h2>Leave room for life</h2><p class="muted">You do not need to fill every free minute.</p><label>Daily task limit, hours<input name="daily_hours" type="number" min="0.25" max="15" step="0.25" required></label><label>Buffer between tasks and events<select name="break_min"><option value="0">No buffer</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></label><div class="form-grid"><label>Planning starts on<input name="start_date" type="date" required></label><label>Days to plan<input name="horizon_days" type="number" min="1" max="31" required></label></div><label class="check-label"><input name="auto_replan" type="checkbox"> Replan automatically after changes</label><button class="primary" type="submit">Save rules</button></section>
+        </form>
+        <section class="card settings-card integrations-card"><div><h2>Take your plan with you</h2><p class="muted">Use the live Google connection above, or download an .ics file for a one-time import.</p><p class="muted small-copy">A JSON backup includes local tasks, events and rules. Google tokens and imported meetings are excluded. Importing replaces local data. Repeated .ics imports may create duplicates.</p></div><div class="data-actions"><button type="button" class="subtle" id="settings-export-ics">Download .ics</button><a class="subtle button-link" href="/api/export.json" download>Backup</a><button type="button" class="subtle" id="import-json">Import JSON</button><input type="file" id="import-file" accept=".json,application/json" hidden></div></section>
+        <section class="card settings-card"><h2>Explore different scenarios</h2><p class="muted">Loading a scenario replaces current tasks and events. You can download a backup first.</p><div class="scenario-buttons"><button type="button" class="subtle" data-demo="study">Study week</button><button type="button" class="subtle" data-demo="search">Search vs. greedy choice</button><button type="button" class="subtle" data-demo="overload">Not enough time</button><button type="button" class="subtle" data-demo="cycle">Dependency cycle</button></div></section>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="task-dialog"><form id="task-form"><div class="dialog-heading"><div><h2 id="task-dialog-title">New task</h2></div><button type="button" class="icon-button close-dialog" aria-label="Close">×</button></div><input name="id" type="hidden"><input name="inbox_id" type="hidden"><p class="muted small-copy" id="inbox-task-help" hidden>Give the task a specific name, estimate the time it needs and add a deadline if it has one.</p><label>What needs to be done?<input name="title" maxlength="120" placeholder="For example, prepare a presentation" required autofocus></label><div class="form-grid"><label>Duration, minutes<input name="duration_min" type="number" min="15" max="720" step="15" value="60" required></label><label>Priority<select name="priority"><option value="3">High · 6 points</option><option value="2" selected>Medium · 3 points</option><option value="1">Low · 1 point</option></select></label></div><div class="form-grid"><label>Earliest start<input name="earliest" type="datetime-local"></label><label>Finish by<input name="deadline" type="datetime-local"></label></div><label>Preferred time<select name="preference"><option value="any">Any time</option><option value="morning">Morning, before 13:00</option><option value="afternoon">Afternoon, from 14:00</option></select></label><label class="check-label"><input name="mandatory" type="checkbox" checked> Must be included in this plan</label><label class="check-label"><input name="paused" type="checkbox"> Pause scheduling</label><details class="clarify-fields" open><summary>First step and outcome (optional)</summary><label>Next action<input name="next_action" maxlength="240" placeholder="For example, list three sections"></label><label>Done means<textarea name="finish_condition" rows="2" maxlength="240" placeholder="For example, outline saved in the shared doc"></textarea></label><div class="form-grid"><label>Project or outcome<input name="project_id" maxlength="64" placeholder="Optional project name"></label><label>State<select name="lifecycle"><option value="ready">Ready</option><option value="waiting">Waiting for someone</option><option value="deferred">Deferred</option><option value="needs_clarification">Still deciding what to do</option></select></label></div></details><details class="spacing-fields"><summary>Session spacing</summary><div class="form-grid"><label>Activity group<input name="activity_group" maxlength="80" placeholder="Defaults to the task name"></label><label>Minimum day distance<select name="min_gap_days"><option value="">Auto · different days</option><option value="0">Allow the same day</option><option value="1">1 · different days</option><option value="2">2 · one full day between</option><option value="3">3 days</option><option value="7">7 days</option><option value="14">14 days</option></select></label></div><p class="muted small-copy">Repeated names share an activity group. The strictest explicit interval applies. Distances are calendar days.</p></details><label class="field-label">Complete these first</label><div id="dependency-options" class="dependency-options"></div><details class="advanced-fields"><summary>Notes and pinned time</summary><label>Note<textarea name="notes" rows="2" maxlength="2000" placeholder="What does done look like?"></textarea></label><label>Pin an exact start time<input name="pinned_start" type="datetime-local" step="900"></label><p class="muted small-copy">A pinned block is mandatory. Each task occupies one continuous block on a 15-minute grid.</p></details><div id="task-form-error" class="form-error" role="alert" hidden></div><div class="dialog-footer"><button type="button" class="danger-text" id="delete-task" hidden>Delete task</button><div class="dialog-footer-right"><button type="button" class="subtle close-dialog">Cancel</button><button class="primary" type="submit">Save task</button></div></div></form></dialog>
+
+  <dialog id="event-dialog"><form id="event-form"><div class="dialog-heading"><div><h2>Calendar event</h2></div><button type="button" class="icon-button close-dialog" aria-label="Close">×</button></div><input name="id" type="hidden"><label>Title<input name="title" maxlength="120" placeholder="Classes, a meeting, a workout…" required></label><div class="form-grid"><label>Start<input name="start" type="datetime-local" required></label><label>End<input name="end" type="datetime-local" required></label></div><p class="muted small-copy">The planner keeps this time busy and leaves a buffer before and after the event.</p><div id="event-form-error" class="form-error" role="alert" hidden></div><div class="dialog-footer"><button type="button" class="danger-text" id="delete-event" hidden>Delete event</button><div class="dialog-footer-right"><button type="button" class="subtle close-dialog">Cancel</button><button class="primary" type="submit">Save event</button></div></div></form></dialog>
+
+  <dialog id="block-dialog"><div id="block-content"></div></dialog>
+  <dialog id="habit-dialog"><form id="habit-form"><div class="dialog-heading"><div><h2 id="habit-title">New habit</h2></div><button class="icon-button close-dialog" type="button" aria-label="Close">×</button></div><input name="id" type="hidden"><label>Habit name<input name="title" maxlength="120" placeholder="Gym, sleep, reading…" required></label><label>How should it fit your day?<select name="kind"><option value="flexible">Flexible · find time for each session</option><option value="fixed">Fixed · protect the same time</option></select></label><div class="form-grid"><label>Duration, minutes<input name="duration_min" type="number" min="15" max="720" step="15" value="60" required></label><label>Priority<select name="priority"><option value="3">High</option><option value="2" selected>Medium</option><option value="1">Low</option></select></label></div><label class="field-label">Allowed days</label><div class="weekday-picker" id="habit-weekdays"></div><div id="habit-fixed-fields"><label>Start time<input name="time" type="time" step="900" value="23:00"></label><p class="muted small-copy">A routine may cross midnight. Sleep from 23:00 for 480 minutes protects the night until 07:00.</p></div><div id="habit-flex-fields"><div class="form-grid"><label>Sessions per week<input name="sessions_per_week" type="number" min="1" max="7" value="3"></label><label>Minimum day distance<input name="min_gap_days" type="number" min="0" max="14" value="1"></label></div><div class="form-grid"><label>Earliest time<input name="window_start" type="time" step="900" value="09:00"></label><label>Latest finish<input name="window_end" type="time" step="900" value="21:00"></label></div><p class="muted small-copy">Weekly targets use Monday–Sunday and are prorated at the edges of the selected period. An interval of 2 leaves one full calendar day between sessions.</p><label class="check-label"><input name="mandatory" type="checkbox" checked> Treat these sessions as commitments</label></div><label class="check-label"><input name="enabled" type="checkbox" checked> Include this habit in my plan</label><div class="form-error" id="habit-error" role="alert" hidden></div><div class="dialog-footer"><button type="button" class="danger-text" id="delete-habit" hidden>Delete habit</button><div class="dialog-footer-right"><button type="button" class="subtle close-dialog">Cancel</button><button class="primary" type="submit">Save habit</button></div></div></form></dialog>
+  <dialog id="confirm-dialog"><form method="dialog"><div class="dialog-heading"><h2 id="confirm-title"></h2><button class="icon-button" value="cancel" aria-label="Close">×</button></div><p class="muted" id="confirm-copy"></p><div class="dialog-footer-right"><button class="subtle" value="cancel">Cancel</button><button class="primary" value="confirm" id="confirm-action">Continue</button></div></form></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.venv/
+data/
+.pytest_cache/
+*.log
+*client_secret*.json
+*credentials*.json
+google-connection.json
