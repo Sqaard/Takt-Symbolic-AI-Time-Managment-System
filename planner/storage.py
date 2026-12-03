@@ -13,6 +13,10 @@ class ConflictError(ValueError):
     pass
 
 
+MAX_ATTACHMENT = 20 * 1024 * 1024
+MAX_ATTACHMENT_STORE = 100 * 1024 * 1024
+
+
 class Store:
     def __init__(self, path):
         self.path = str(path)
@@ -20,6 +24,9 @@ class Store:
         self.lock = threading.RLock()
         with self.connect() as conn:
             conn.execute("CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
+            conn.execute("""CREATE TABLE IF NOT EXISTS attachment (
+                         id TEXT PRIMARY KEY, card_id TEXT NOT NULL, name TEXT NOT NULL,
+                         mime TEXT NOT NULL, content BLOB NOT NULL)""")
             if conn.execute("SELECT 1 FROM state WHERE id=1").fetchone() is None:
                 doc = validate_document(demo_document())
                 doc.update(revision=1, plan=None, demo_name="study")
@@ -38,18 +45,54 @@ class Store:
         with self.lock, self.connect() as conn:
             return json.loads(conn.execute("SELECT payload FROM state WHERE id=1").fetchone()[0])
 
-    def change(self, revision, transform):
+    def change(self, revision, transform, *, calendar_change=True):
         with self.lock, self.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             doc = json.loads(conn.execute("SELECT payload FROM state WHERE id=1").fetchone()[0])
             if type(revision) is not int or doc["revision"] != revision:
                 raise ConflictError("Data changed in another tab. Refresh the page and try again.")
+            original_cards = {item["id"] for item in doc.get("inbox", [])}
+            if calendar_change is None:
+                before = json.dumps([doc["tasks"], doc["events"], doc["demo_name"]], sort_keys=True)
             updated = transform(doc)
             checked = validate_document(updated)
             checked.update(revision=doc["revision"] + 1, plan=doc.get("plan"), demo_name=updated.get("demo_name"))
             checked["google_events"] = doc.get("google_events", [])
+            if calendar_change is None:
+                after = json.dumps([checked["tasks"], checked["events"], checked["demo_name"]], sort_keys=True)
+                calendar_change = before != after
+            if not calendar_change and checked["plan"] and checked["plan"]["source_revision"] == revision:
+                checked["plan"]["source_revision"] = checked["revision"]
+            removed = original_cards - {item["id"] for item in checked["inbox"]}
+            conn.executemany("DELETE FROM attachment WHERE card_id=?", ((card_id,) for card_id in removed))
             conn.execute("UPDATE state SET payload=? WHERE id=1", (json.dumps(checked, ensure_ascii=False),))
             return checked
+
+    def attachments(self):
+        with self.lock, self.connect() as conn:
+            rows = conn.execute("SELECT id,card_id,name,mime,length(content) FROM attachment ORDER BY rowid").fetchall()
+        return [dict(zip(("id", "card_id", "name", "mime", "size"), row)) for row in rows]
+
+    def attachment(self, attachment_id):
+        with self.lock, self.connect() as conn:
+            return conn.execute("SELECT name,mime,content FROM attachment WHERE id=?", (attachment_id,)).fetchone()
+
+    def add_attachment(self, attachment_id, card_id, name, mime, content):
+        from .models import ValidationError
+        from .task_graph import find_card
+        with self.lock, self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            doc = json.loads(conn.execute("SELECT payload FROM state WHERE id=1").fetchone()[0])
+            find_card(doc, card_id)
+            total = conn.execute("SELECT coalesce(sum(length(content)),0) FROM attachment").fetchone()[0]
+            count = conn.execute("SELECT count(*) FROM attachment WHERE card_id=?", (card_id,)).fetchone()[0]
+            if total + len(content) > MAX_ATTACHMENT_STORE or count >= 20:
+                raise ValidationError("Attachment storage limit reached.")
+            conn.execute("INSERT INTO attachment VALUES (?,?,?,?,?)", (attachment_id, card_id, name, mime, content))
+
+    def delete_attachment(self, attachment_id):
+        with self.lock, self.connect() as conn:
+            conn.execute("DELETE FROM attachment WHERE id=?", (attachment_id,))
 
     def save_plan(self, revision, plan):
         with self.lock, self.connect() as conn:

@@ -143,6 +143,8 @@ def validate_task(raw):
     result["activity_group"] = group.strip()
     result["min_gap_days"] = (None if raw.get("min_gap_days") is None else
                               integer(raw["min_gap_days"], "Minimum day distance", 0, 14))
+    if raw.get("deadline_buffer_min"):
+        result["deadline_buffer_min"] = integer(raw["deadline_buffer_min"], "Deadline reserve", 0, 720, SLOT)
     for field in ("earliest", "deadline", "pinned_start"):
         if raw.get(field):
             result[field] = moment(raw[field]).isoformat(timespec="minutes")
@@ -165,6 +167,7 @@ def validate_event(raw):
 
 def validate_document(raw):
     from .habits import validate_habit
+    from .task_graph import validate_board
     if not isinstance(raw, dict) or raw.get("schema_version") != 1:
         raise ValidationError("Expected a Takt backup with schema_version = 1.")
     tasks_raw, events_raw = raw.get("tasks", []), raw.get("events", [])
@@ -224,4 +227,5 @@ def validate_document(raw):
                               "completed_at": text(review.get("completed_at", ""), "Review time", 40)})
     return {"schema_version": 1, "settings": validate_settings(raw.get("settings", {})),
             "tasks": tasks, "events": events, "habits": habits, "habit_overrides": clean_overrides,
-            "inbox": inbox, "daily_highlights": highlights, "reviews": clean_reviews}
+            "inbox": inbox, "daily_highlights": highlights, "reviews": clean_reviews,
+            "gtd": validate_board(raw.get("gtd"), inbox)}

@@ -29,7 +29,7 @@ Stop the server with Ctrl+C. If port 8840 is occupied, run
 | View | Try this |
 | --- | --- |
 | **My Calendar** | Add a class under **Events**. Create a 45-minute task named “Draft report outline” with a Friday deadline. Select **Build plan**, then open its block to inspect the constraints. |
-| **Inbox** | Capture “Report for Friday”, then choose **Turn into task** when you know the next action. Set its duration and deadline before saving. |
+| **Inbox** | In **Task Life Graph**, capture “Report for Friday” as a sticky note, then choose **Clarify** and answer the routing questions. Confirm an action and its duration to make it eligible for scheduling. |
 | **Habits** | Use **Sleep routine** to protect 23:00–07:00, or **Gym routine** to request three sessions per week with at least one full day between them. |
 | **Settings** | Set work hours, breaks, and daily workload. Connect Google Calendar, load a demo scenario, or export your plan. |
 
@@ -37,6 +37,17 @@ The schedule uses **Asia/Shanghai (UTC+8)** and a 15-minute grid. Mark a task
 complete after doing it so that dependent work can use that completion.
 
 ## How the symbolic planner works
+
+[Task Life Graph and the GTD workflow](docs/TASK_LIFE_GRAPH.md) describes the
+board groups, symbolic routing, and the productivity rules behind them.
+
+For optional DeepSeek-assisted clarification, set `DEEPSEEK_API_KEY` in the
+server environment or start Takt with `python app.py --deepseek-key-file PATH`.
+The file can contain a raw token or an `experimental_bearer_token` entry.
+**Auto-clarify** sends the selected card's text to DeepSeek for extraction.
+Review the resulting facts and use **Route card** to apply the GTD rules.
+The local solver handles calendar placement. The public demo offers manual
+clarification.
 
 1. **Represent facts.** Tasks carry durations, deadlines, priorities, prerequisites
    and optional pins. Events reserve time. Habits expand into protected intervals

@@ -13,19 +13,23 @@ import socket
 import sys
 from tempfile import TemporaryDirectory
 import traceback
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 import webbrowser
 from datetime import datetime
 
 from planner.demo import demo_document
-from planner.models import MOSCOW, ValidationError, local_now, moment, validate_document
+from planner.models import MOSCOW, ValidationError, local_now, moment, text, validate_document
 from planner.search import solve
-from planner.storage import ConflictError, Store
+from planner.storage import ConflictError, MAX_ATTACHMENT, Store
+from planner.task_graph import board_view, find_card, handle_board
 from planner.google_calendar import GoogleCalendar, GoogleError
 from planner.habits import expand_habits, planning_document, validate_habit
+from planner.inbox_extraction import DeepSeekExtractor, ExtractionError, read_key
 
 ROOT = Path(__file__).resolve().parent
 MAX_BODY = 2 * 1024 * 1024
+INLINE_MEDIA = {"image/png", "image/jpeg", "image/gif", "image/webp", "image/avif",
+                "video/mp4", "video/webm", "video/ogg", "video/quicktime"}
 
 
 def public_state(doc):
@@ -92,6 +96,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def state(self, doc=None):
         result = public_state(doc if doc is not None else self.store.get())
+        result["board"] = board_view(result)
+        result["attachments"] = self.store.attachments()
+        result["inbox_extraction"] = self.server.inbox_extractor is not None
+        result.pop("gtd", None)
         if self.server.google is None:
             result["public_demo"] = True
             return result
@@ -108,9 +116,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "same-origin")
-        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         if attachment:
-            self.send_header("Content-Disposition", f'attachment; filename="{attachment}"')
+            self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(attachment, safe='')}")
         self.end_headers()
         self.wfile.write(payload)
 
@@ -142,16 +150,29 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.state()
                 result["csrf_token"] = self.csrf_token
                 return self.respond(200, result)
+            if path.startswith("/api/attachment/"):
+                file = self.store.attachment(path.rsplit("/", 1)[-1])
+                if not file:
+                    return self.respond(404, {"error": "Attachment not found."})
+                name, mime, content = file
+                download = mime not in INLINE_MEDIA or "download" in parse_qs(urlparse(self.path).query, keep_blank_values=True)
+                return self.respond(200, content, "application/octet-stream" if download else mime, name if download else None)
             if path == "/google-setup":
                 return self.respond(200, (ROOT / "web" / "google-setup.html").read_bytes(), "text/html; charset=utf-8")
             if path == "/api/export.json":
                 doc = self.store.get()
-                backup = {k: doc.get(k, {} if k in ("habit_overrides", "daily_highlights") else []) for k in ("schema_version", "settings", "tasks", "events", "habits", "habit_overrides", "inbox", "daily_highlights", "reviews")}
+                backup = {k: doc.get(k, {} if k in ("habit_overrides", "daily_highlights", "gtd") else []) for k in ("schema_version", "settings", "tasks", "events", "habits", "habit_overrides", "inbox", "daily_highlights", "reviews", "gtd")}
                 return self.respond(200, json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8"), attachment="takt-backup.json")
             if path == "/api/export.ics":
                 return self.respond(200, export_ical(self.store.get()), "text/calendar; charset=utf-8", "takt-plan.ics")
             files = {"/": ("index.html", "text/html; charset=utf-8"),
                      "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+                     "/task-graph.js": ("task-graph.js", "text/javascript; charset=utf-8"),
+                     "/task-graph.css": ("task-graph.css", "text/css; charset=utf-8"),
+                     "/knowledge-graph.js": ("knowledge-graph.js", "text/javascript; charset=utf-8"),
+                     "/knowledge-graph.css": ("knowledge-graph.css", "text/css; charset=utf-8"),
+                     "/calendar-fields.js": ("calendar-fields.js", "text/javascript; charset=utf-8"),
+                     "/calendar-fields.css": ("calendar-fields.css", "text/css; charset=utf-8"),
                      "/style.css": ("style.css", "text/css; charset=utf-8"),
                      "/favicon.svg": ("favicon.svg", "image/svg+xml")}
             if path not in files:
@@ -174,6 +195,19 @@ class Handler(BaseHTTPRequestHandler):
                     self.rfile.read(rejected_length)
                 return self.respond(403, {"error": "Refresh the app and try again."})
             length = int(self.headers.get("Content-Length", "0"))
+            path = urlparse(self.path).path
+            if path == "/api/attachment/upload":
+                if not 0 < length <= MAX_ATTACHMENT:
+                    self.close_connection = True
+                    return self.respond(413, {"error": "Attachments can be up to 20 MB."})
+                query = parse_qs(urlparse(self.path).query)
+                filename = text(query.get("name", [""])[0], "Filename", 180)
+                mime = self.headers.get_content_type()
+                content = self.rfile.read(length)
+                if len(content) != length:
+                    raise ValidationError("The file upload was interrupted.")
+                self.store.add_attachment(secrets.token_hex(16), query.get("card", [""])[0], filename, mime, content)
+                return self.respond(200, self.state())
             if not 0 < length <= MAX_BODY:
                 return self.respond(413, {"error": "Request size must be between 1 byte and 2 MB."})
             if not self.headers.get("Content-Type", "").startswith("application/json"):
@@ -184,7 +218,16 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValidationError("Could not read JSON.")
             if not isinstance(body, dict):
                 raise ValidationError("Expected a JSON object.")
-            path = urlparse(self.path).path
+            if path == "/api/board/extract":
+                extractor = self.server.inbox_extractor
+                if extractor is None:
+                    return self.respond(503, {"error": "DeepSeek is unavailable in this instance."})
+                document = self.store.get()
+                card = find_card(document, body.get("id"))
+                return self.respond(200, extractor.extract(card["text"]))
+            if path == "/api/attachment/delete":
+                self.store.delete_attachment(body.get("id"))
+                return self.respond(200, self.state())
             if path.startswith("/api/google/"):
                 google = self.server.google
                 if google is None:
@@ -218,9 +261,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200, self.state(self.store.save_plan(doc["revision"], plan)))
 
             def transform(doc):
-                if path == "/api/settings":
+                if path.startswith("/api/board/"):
+                    handle_board(doc, path.rsplit("/", 1)[-1], body)
+                elif path == "/api/settings":
                     doc["settings"] = body.get("settings")
                     doc["demo_name"] = None
+                elif path == "/api/calendar/view":
+                    for field in ("start_date", "horizon_days"):
+                        if field in body:
+                            doc["settings"][field] = body[field]
                 elif path == "/api/inbox/save":
                     item = body.get("item")
                     if not isinstance(item, dict):
@@ -304,8 +353,11 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValidationError("Unknown operation.")
                 return doc
 
-            result = self.store.change(body.get("revision"), transform)
+            result = self.store.change(body.get("revision"), transform,
+                                       calendar_change=None if path.startswith("/api/board/") else True)
             return self.respond(200, self.state(result))
+        except ExtractionError as exc:
+            self.respond(502, {"error": str(exc)})
         except GoogleError as exc:
             self.server.google.last_error = str(exc)
             self.respond(400, {"error": str(exc)})
@@ -328,9 +380,10 @@ class LocalServer(ThreadingHTTPServer):
         super().server_bind()
 
 
-def make_server(store, port=8840, google=None, *, public_demo=False):
+def make_server(store, port=8840, google=None, *, public_demo=False, inbox_extractor=None):
     server = LocalServer(("127.0.0.1", port), partial(Handler, store=store, token=secrets.token_urlsafe(32)))
     server.google = None if public_demo else google or GoogleCalendar(store)
+    server.inbox_extractor = None if public_demo else inbox_extractor
     return server
 
 
@@ -341,6 +394,7 @@ def main():
     storage.add_argument("--data", type=Path, default=ROOT / "data" / "takt.sqlite3")
     storage.add_argument("--public-demo", action="store_true", help="Use temporary sample data with Google Calendar disabled")
     parser.add_argument("--open", action="store_true")
+    parser.add_argument("--deepseek-key-file", type=Path, help="Read the DeepSeek credential from this file")
     args = parser.parse_args()
     demo_dir = TemporaryDirectory(prefix="takt-public-demo-") if args.public_demo else nullcontext()
     with demo_dir as temp:
@@ -351,7 +405,13 @@ def main():
 def serve(data, args):
     store = Store(data)
     try:
-        server = make_server(store, args.port, public_demo=args.public_demo)
+        key = "" if args.public_demo else read_key(args.deepseek_key_file)
+        extractor = (DeepSeekExtractor(key_file=args.deepseek_key_file) if args.deepseek_key_file
+                     else DeepSeekExtractor(key)) if key else None
+        server = make_server(store, args.port, public_demo=args.public_demo, inbox_extractor=extractor)
+    except ExtractionError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     except OSError as exc:
         print(f"Cannot start server: {exc}. Try: python app.py --port 8841", file=sys.stderr)
         return 1

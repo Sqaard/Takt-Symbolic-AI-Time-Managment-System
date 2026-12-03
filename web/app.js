@@ -65,7 +65,9 @@ async function mutate(path, body, message, dialog, errorSelector) {
   try {
     state = await request(path, {revision:state.revision, ...body}); saved = true;
     render();
-    if (state.settings.auto_replan || ['/api/demo','/api/clear'].includes(path)) await calculate();
+    const layoutOnly = /^\/api\/board\/(capture|move|edit|settings|focus|release|reopen)$/.test(path)
+      || path === '/api/attachment/delete' || (path.startsWith('/api/board/') && state.plan && !state.plan_outdated);
+    if (!layoutOnly && (state.settings.auto_replan || ['/api/demo','/api/clear'].includes(path))) await calculate();
     render();
     if (dialog?.open) dialog.close();
     toast(message);
@@ -92,22 +94,25 @@ function switchView(next) {
   const titles = {
     schedule:'My Calendar',
     reasoning:'Why this plan',
+    knowledge:'Knowledge Graph',
     habits:'Habits',
     inbox:'Inbox',
     settings:'Settings'
   };
   $('#page-title').textContent = titles[next];
   $('#open-settings').classList.toggle('active', next === 'settings');
-  ['schedule','reasoning','settings','habits','inbox'].forEach(name => {$(`#${name}-view`).hidden = name !== next;});
+  ['schedule','reasoning','knowledge','settings','habits','inbox'].forEach(name => {$(`#${name}-view`).hidden = name !== next;});
   $$('[data-view]').forEach(button => {
     const active = button.dataset.view === next;
     button.classList.toggle('active', active);
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
+  if (!state) return;
   if (next === 'settings') renderSettings();
   if(next==='schedule')renderCalendar();
   if(next==='inbox')renderInbox();
+  if(next==='knowledge')window.knowledgeGraph?.render(state);
 }
 
 function render() {
@@ -129,6 +134,7 @@ function render() {
   $('#plan-state').textContent = state.plan_outdated ? '● Needs updating' : plan ? statusText[plan.status] : '● Ready for your first plan';
   $('#plan-state').classList.toggle('warning', Boolean(state.plan_outdated || (plan && !plan.mandatory_feasible)));
   renderCalendar(); renderTaskList(); renderUnscheduled(); renderReasoning(); renderGoogle(); renderHabits(); renderInbox();
+  if (view === 'knowledge') window.knowledgeGraph?.render(state);
   if (view === 'settings') renderSettings();
 }
 
@@ -275,6 +281,7 @@ function renderSettings() {
   form.elements.lunch_enabled.checked=settings.lunch_enabled;
   form.elements.auto_replan.checked=settings.auto_replan;
   $('#weekdays').innerHTML=weekdays.map((day,i)=>`<label><input type="checkbox" name="weekday" value="${i}" ${settings.weekdays.includes(i)?'checked':''}><span>${day}</span></label>`).join('');
+  window.calendarFields?.sync(form);
 }
 
 function openTask(id, inboxNote) {
@@ -285,7 +292,7 @@ function openTask(id, inboxNote) {
   form.elements.id.value=task?.id||uid();
   if(task) for(const key of ['title','duration_min','priority','earliest','deadline','preference','notes','pinned_start','next_action','finish_condition','project_id','lifecycle']) form.elements[key].value=task[key]??'';
   form.elements.mandatory.checked=task?.mandatory??true;
-  form.elements.paused.checked=task?.paused??false;
+  $('#resume-scheduling').hidden = !task?.paused;
   form.elements.activity_group.value=task?.activity_group||'';
   form.elements.next_action.value=task?.next_action||'';form.elements.finish_condition.value=task?.finish_condition||'';form.elements.project_id.value=task?.project_id||'';form.elements.lifecycle.value=task?.lifecycle||'ready';
   form.elements.min_gap_days.value=task?.min_gap_days??'';
@@ -301,6 +308,7 @@ function openTask(id, inboxNote) {
   const other=state.tasks.filter(t=>t.id!==id);
   $('#dependency-options').innerHTML=other.length?other.map(t=>`<label class="check-label"><input type="checkbox" name="dependency" value="${esc(t.id)}" ${task?.dependencies.includes(t.id)?'checked':''}>${esc(t.title)}${t.status==='done'?' ✓':''}</label>`).join(''):'<div class="dependency-empty">No other tasks yet.</div>';
   $('.advanced-fields').open=Boolean(task?.pinned_start||form.elements.notes.value);
+  window.calendarFields?.sync(form);
   $('#task-dialog').showModal();
   if (inboxNote) form.elements.title.select();
 }
@@ -319,6 +327,7 @@ function openEvent(id) {
   for(const key of ['title','start','end']) form.elements[key].value=event?.[key]||'';
   if(!event){form.elements.start.value=`${state.settings.start_date}T12:00`;form.elements.end.value=`${state.settings.start_date}T13:00`;}
   $('#delete-event').hidden=!event;$('#event-form-error').hidden=true;
+  window.calendarFields?.sync(form);
   $('#event-dialog').showModal();
 }
 
@@ -377,7 +386,7 @@ $('#settings-export-ics').addEventListener('click',exportCalendar);
 
 $('#task-form').addEventListener('submit',async event=>{
   event.preventDefault();const form=event.currentTarget,f=form.elements,id=f.id.value,existing=allTasks().find(t=>t.id===id);
-  const item={id,title:f.title.value,duration_min:Number(f.duration_min.value),priority:Number(f.priority.value),mandatory:f.mandatory.checked,paused:f.paused.checked,next_action:f.next_action.value,finish_condition:f.finish_condition.value,project_id:f.project_id.value,lifecycle:f.lifecycle.value,activity_group:f.activity_group.value,min_gap_days:f.min_gap_days.value===''?null:Number(f.min_gap_days.value),
+  const item={id,title:f.title.value,duration_min:Number(f.duration_min.value),priority:Number(f.priority.value),mandatory:f.mandatory.checked,paused:existing?.paused === true && !f.resume_scheduling.checked,next_action:f.next_action.value,finish_condition:f.finish_condition.value,project_id:f.project_id.value,lifecycle:f.lifecycle.value,activity_group:f.activity_group.value,min_gap_days:f.min_gap_days.value===''?null:Number(f.min_gap_days.value),
     earliest:f.earliest.value||null,deadline:f.deadline.value||null,preference:f.preference.value,notes:f.notes.value,pinned_start:f.pinned_start.value||null,
     dependencies:$$('input[name=dependency]:checked',form).map(input=>input.value),status:existing?.status||'todo'};
   const inboxId = f.inbox_id.value || null;
@@ -416,9 +425,13 @@ $('#settings-form').addEventListener('submit',async event=>{
 });
 
 async function moveRange(count) {
-  if(busy)return;
+  if(busy || !state)return;
   const start_date=count===null?state.server_now.slice(0,10):addDays(state.settings.start_date,count*state.settings.horizon_days);
-  await mutate('/api/settings',{settings:{...state.settings,start_date}},'Planning period updated.');
+  await jumpToDate(start_date);
+}
+async function jumpToDate(start_date) {
+  if (busy || !state || start_date === state.settings.start_date) return;
+  await mutate('/api/calendar/view',{start_date},'Planning period updated.');
 }
 $('#prev-range').addEventListener('click',()=>moveRange(-1));$('#next-range').addEventListener('click',()=>moveRange(1));$('#go-today').addEventListener('click',()=>moveRange(null));
 $('#start-clean').addEventListener('click',async()=>{
@@ -440,6 +453,7 @@ $('#import-file').addEventListener('change',async event=>{
 async function init() {
   try {
     state=await request('/api/state');csrf=state.csrf_token;render();
+    if (location.hash === '#knowledge') switchView('knowledge');
     if(new URLSearchParams(location.search).has('google')){switchView('settings');$('#google-card').scrollIntoView({block:'start'});}
     if((!state.plan||state.plan_outdated)&&state.settings.auto_replan&&!state.google?.connected)await buildPlan();
   }catch(error){$('#global-message').hidden=false;$('#global-message').textContent=`Could not load the app: ${error.message}. Check that the server is running and refresh the page.`;}
@@ -499,10 +513,10 @@ document.addEventListener('submit',async event=>{
 // Reflect background sync and sign-in completed in the default browser.
 // Do not replace draft forms or race an active user action.
 setInterval(async()=>{
-  if(!state||busy||$$('dialog[open]').length||['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return;
+  if(!state||busy||window.calendarFields?.isOpen()||$$('dialog[open]').length||['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return;
   try{
     const fresh=await request('/api/state');
-    if(fresh.revision!==state.revision||JSON.stringify(fresh.google)!==JSON.stringify(state.google)||fresh.plan?.generated_at!==state.plan?.generated_at){state=fresh;csrf=fresh.csrf_token;render();}
+    if(fresh.revision!==state.revision||JSON.stringify(fresh.google)!==JSON.stringify(state.google)||fresh.plan?.generated_at!==state.plan?.generated_at||JSON.stringify(fresh.attachments)!==JSON.stringify(state.attachments)){state=fresh;csrf=fresh.csrf_token;render();}
   }catch(_){/* Keep offline UI intact; show network errors on explicit actions. */}
 },15000);
 function renderHabits(){
@@ -533,6 +547,7 @@ function openHabit(id,preset){
   form.elements.enabled.checked=habit.enabled;form.elements.mandatory.checked=habit.mandatory;
   $('#habit-weekdays').innerHTML=weekdays.map((d,i)=>`<label><input name="habit_day" type="checkbox" value="${i}" ${habit.weekdays.includes(i)?'checked':''}><span>${d}</span></label>`).join('');
   $('#habit-title').textContent=id?'Edit your habit':'A new habit';$('#delete-habit').hidden=!id;$('#habit-error').hidden=true;
+  window.calendarFields?.sync(form);
   habitKindFields();$('#habit-dialog').showModal();
 }
 
@@ -558,7 +573,7 @@ $('#delete-habit').addEventListener('click',async()=>{
 });
 $('#habits-calendar-link').addEventListener('click',()=>{switchView('settings');$('#google-card').scrollIntoView({block:'start',behavior:'smooth'});});
 $('#calendar-range').addEventListener('change',async event=>{
-  await mutate('/api/settings',{settings:{...state.settings,horizon_days:Number(event.target.value)}},'Planning horizon updated.');
+  await mutate('/api/calendar/view',{horizon_days:Number(event.target.value)},'Planning horizon updated.');
 });
 $('#use-plan').addEventListener('click',async()=>{
   if(await confirmAction('Make this your plan?','All current tasks and habits will be kept. If Google publishing is enabled, the next plan will sync to your Takt calendar.','Use this plan'))
@@ -566,47 +581,18 @@ $('#use-plan').addEventListener('click',async()=>{
 });
 
 function renderInbox(){
-  const items = (state.inbox || []).filter(item => item.state !== 'archived');
-  const open = items.filter(item => item.state === 'open');
-  $('#inbox-count').textContent=open.length||'';
-  $('#archive-inbox').hidden = !items.some(item => item.state === 'clarified');
-  $('#inbox-list').innerHTML = items.sort((a,b) => b.captured_at.localeCompare(a.captured_at)).map(item => `
-    <article class="inbox-item">
-      <div><p>${esc(item.text)}</p><small class="muted">${esc(item.captured_at.replace('T',' '))}</small></div>
-      <div class="inbox-item-actions">
-        ${item.state === 'open'
-          ? `<button class="text-button" data-inbox-convert="${esc(item.id)}">Turn into task</button>`
-          : '<span class="status-tag">Task created</span>'}
-        <button class="icon-button" data-inbox-delete="${esc(item.id)}" aria-label="Remove note">×</button>
-      </div>
-    </article>`).join('') || '<div class="empty-state">No notes yet. Add a thought in Quick capture.</div>';
+  window.taskGraph?.render(state);
   const today=state.server_now.slice(0,10),highlight=state.daily_highlights?.[today],task=highlight&&allTasks().find(t=>t.id===highlight);
   $('#highlight-box').innerHTML=task?`<div class="highlight-task"><strong>${esc(task.title)}</strong><span>${task.next_action?esc(task.next_action):'Add a first step to make this easier to start.'}</span><button class="text-button" data-edit-task="${esc(task.id)}">Open ↗</button></div>`:'<div class="highlight-empty">No highlight yet.<br>Choose one meaningful result.</div>';
-  $('#review-inbox-open').textContent=open.length;
-  $('#review-projects-open').textContent=allTasks().filter(t=>t.status!=='done'&&t.project_id&&!t.next_action).length;
+  $('#review-inbox-open').textContent=Object.values(state.board?.cards || {}).filter(card => card.group === 'inbox').length;
+  $('#review-projects-open').textContent=Object.entries(state.board?.cards || {}).filter(([id,card]) => card.group === 'projects' && !state.tasks.some(task => task.project_id === id && task.status === 'todo' && task.lifecycle === 'ready')).length;
   $('#review-delayed').textContent=allTasks().filter(t=>t.status!=='done'&&t.lifecycle==='deferred').length;
   const reviews=state.reviews||[];const latest=reviews[reviews.length-1];$('#last-review').textContent=latest?`Last ${latest.kind} review: ${latest.date}`:'No review recorded yet.';
 }
 
-$('#inbox-form').addEventListener('submit', async event => {
-  event.preventDefault();
-  const input = event.currentTarget.elements.text;
-  const text = input.value;
-  if (await mutate('/api/inbox/save',{item:{text}},'Note added.') && input.value === text) input.value = '';
-});
-$('#archive-inbox').addEventListener('click', async () => {
-  for (const item of state.inbox.filter(item => item.state === 'clarified')) {
-    if (!await mutate('/api/inbox/delete',{id:item.id},'Converted note removed.')) break;
-  }
-});
 $('#choose-highlight').addEventListener('click',()=>{const available=allTasks().filter(t=>t.status!=='done'&&t.lifecycle!=='waiting'&&t.lifecycle!=='deferred');if(!available.length)return toast('No ready tasks to highlight.',true);const task=available.sort((a,b)=>b.priority-a.priority)[0];mutate('/api/highlight',{date:state.server_now.slice(0,10),task_id:task.id},'Daily highlight chosen.');});
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
-  if (button?.dataset.inboxConvert) {
-    const note = state.inbox.find(item => item.id === button.dataset.inboxConvert && item.state === 'open');
-    if (note) openTask(null, note);
-  }
-  if (button?.dataset.inboxDelete) mutate('/api/inbox/delete',{id:button.dataset.inboxDelete},'Note removed.');
   if (button?.dataset.review) mutate('/api/review',{kind:button.dataset.review,notes:''},`${button.dataset.review === 'daily' ? 'Daily' : 'Weekly'} review recorded.`);
 });
 

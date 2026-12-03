@@ -84,7 +84,7 @@ def solve(document, now=None, time_limit=2.0, node_limit=60000):
         tid, size = task["id"], task["duration_min"] // SLOT
         if task.get("paused"):
             domains[tid] = []
-            no_window[tid] = "Scheduling is paused. Open the task and uncheck Pause scheduling to resume."
+            no_window[tid] = "Scheduling is paused. Open the task, select Resume scheduling on save, and save it."
             continue
         lo, hi = 0, total
         if task.get("earliest"):
@@ -126,6 +126,9 @@ def solve(document, now=None, time_limit=2.0, node_limit=60000):
                 pref = task["preference"]
                 penalty = sum(1 for s in range(clock, clock + size)
                               if (pref == "morning" and s >= 13 * 4) or (pref == "afternoon" and s < 14 * 4))
+                if task.get("deadline_buffer_min") and task.get("deadline"):
+                    deadline_slot = math.floor((moment(task["deadline"]) - origin).total_seconds() / (60 * SLOT))
+                    penalty += max(0, start + size + task["deadline_buffer_min"] // SLOT - deadline_slot)
                 start_iso = (origin + timedelta(minutes=start * SLOT)).isoformat(timespec="minutes")
                 end_iso = (origin + timedelta(minutes=(start + size) * SLOT)).isoformat(timespec="minutes")
                 old = previous.get(tid, {})
@@ -295,8 +298,14 @@ def solve(document, now=None, time_limit=2.0, node_limit=60000):
         if task.get("pinned_start"):
             reasons.append("The time was pinned by the user.")
         if task["preference"] != "any":
-            reasons.append("The time-of-day preference is satisfied." if not p.preference_cost else
+            clock = p.start % 96
+            preference_met = clock + p.size <= 13 * 4 if task["preference"] == "morning" else clock >= 14 * 4
+            reasons.append("The time-of-day preference is satisfied." if preference_met else
                            "The time-of-day preference is only partly satisfied or yielded to other objectives.")
+        if task.get("deadline_buffer_min") and task.get("deadline"):
+            finish = origin + timedelta(minutes=p.end * SLOT)
+            reserve = int((moment(task["deadline"]) - finish).total_seconds() / 60)
+            reasons.append(f"Deadline reserve: {reserve} min available, {task['deadline_buffer_min']} min preferred.")
         key = groups[tid]
         peers = [other for other in best if other != tid and groups[other] == key]
         if gaps[key] and (peers or fixed_days.get(key)):

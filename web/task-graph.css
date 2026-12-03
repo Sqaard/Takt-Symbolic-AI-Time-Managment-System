@@ -1,0 +1,95 @@
+
+.graph-workspace { margin-bottom: 18px; padding: clamp(14px, 2vw, 24px); }
+.graph-header, .graph-toolbar, .graph-capture, .graph-tools, .graph-focus {
+  display: flex; align-items: center; gap: 12px;
+}
+.graph-header, .graph-toolbar, .graph-focus { justify-content: space-between; }
+.graph-header h2 { font-size: 25px; }
+.graph-header p { margin-top: 4px; }
+.graph-capture { margin-block: 16px; }
+.graph-capture textarea { flex: 1 1 220px; font-size: 16px; }
+.graph-route { display: grid; gap: 10px; grid-template-columns: max-content 1fr; align-items: start; margin: 16px 0 20px; }
+.graph-origin { display: flex; align-items: center; gap: 10px; }
+.graph-origin::after { content: "→"; color: #5e6e87; }
+.graph-destinations { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.graph-destination {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border: 1px solid #dce1e9;
+  border-radius: 9px; background: #f9fafd; font-weight: 600; font-size: 13px; color: #27374c;
+}
+.graph-destination span { color: #5b677b; font-size: 12px; }
+.graph-destination strong { color: #754a09; font-size: 11px; }
+.graph-destination:hover, .graph-destination[aria-pressed="true"], .graph-destination.graph-drop-target {
+  border-color: #8eb6eb; background: #e4efff; color: #073f87;
+}
+.graph-destination.graph-drop-target { box-shadow: 0 0 0 2px #0265d8; }
+.graph-toolbar { margin-bottom: 8px; }
+.graph-toolbar p { font-size: 13px; }
+.graph-tools { gap: 4px; flex: none; }
+.graph-tools button { padding-inline: 10px; min-height: 32px; }
+.graph-scroll {
+  position: relative; isolation: isolate; width: 100%; height: clamp(350px, 52vh, 630px);
+  border: 1px solid #d9e1ee; border-radius: 13px; overflow: auto; background: #f5f7fc; overscroll-behavior: contain;
+}
+.graph-world { position: relative; min-width: 100%; min-height: 100%; overflow: hidden; }
+.graph-surface {
+  position: relative; min-width: 100%; min-height: 100%; transform-origin: left top; touch-action: none;
+  background: radial-gradient(circle,#c3d0e2 1px,transparent 1.3px) 0 0 / 20px 20px, #f8faff;
+}
+.graph-empty { margin: 0; padding: 24px; color: #56647a; pointer-events: none; }
+.graph-sticky {
+  --sticky-bg: #fff4cc; --sticky-line: #d7bc64;
+  position: absolute; z-index: 1; width: 252px; min-height: 148px; display: grid; align-content: start; gap: 6px;
+  border: 1px solid var(--sticky-line); border-radius: 10px; background: var(--sticky-bg);
+  box-shadow: 0 4px 12px #22385212; color: #1e2b43;
+}
+.graph-sticky:focus-within { z-index: 2; }
+.graph-sticky:has(.graph-grip:active) { z-index: 3; }
+.graph-surface[data-board="next"] .graph-sticky, .graph-surface[data-board="calendar"] .graph-sticky {
+  --sticky-bg: #e0edff; --sticky-line: #a6c3f0;
+}
+.graph-surface[data-board="someday"] .graph-sticky, .graph-surface[data-board="projects"] .graph-sticky {
+  --sticky-bg: #f1e8ff; --sticky-line: #c8b4e7;
+}
+.graph-surface[data-board="done"] .graph-sticky, .graph-surface[data-board="batch"] .graph-sticky {
+  --sticky-bg: #e1f3e8; --sticky-line: #a8cdbb;
+}
+.graph-handle { display: flex; align-items: center; gap: 7px; min-width: 0; color: #4d596d; font-size: 11px; font-weight: 650; }
+.graph-grip { align-self: stretch; cursor: grab; touch-action: none; min-width: 36px; min-height: 36px; background: transparent; color: inherit; font-size: 19px; }
+.graph-grip:active { cursor: grabbing; }
+.graph-note-text {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; text-align: left; background: transparent;
+  padding: 0; margin: 0 12px; overflow: hidden; overflow-wrap: anywhere; font-size: 15px; line-height: 1.3; font-weight: 650;
+}
+.graph-note-meta { color: #51607a; font-size: 12px; margin-inline: 12px; }
+.graph-note-button { justify-self: start; margin: 0 5px 4px; }
+.graph-thumbnail { width: calc(100% - 24px); height: 66px; object-fit: cover; margin-inline: 12px; border-radius: 6px; }
+.graph-link { position: absolute; height: 2px; background: #7e9dcc; transform-origin: left center; pointer-events: none; }
+.graph-help { font-size: 13px; margin-top: 8px; }
+.graph-focus { background: #e7f2fe; border-radius: 9px; padding: 5px 10px; }
+.graph-due { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 5px 10px; border-radius: 9px; background: #fff6dc; }
+.graph-engage { margin-bottom: 10px; padding: 8px 11px; border: 1px solid #d9e1ee; border-radius: 9px; }
+.graph-engage-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 8px 0; }
+.graph-engage-controls label { flex: 1 1 140px; }
+.graph-calendar-notes { padding: 8px 14px; background: #f4f8ff; border-bottom: 1px solid #dde5f2; }
+.graph-card-actions, .graph-card-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.graph-card-links p { flex-basis: 100%; }
+.graph-form-group { display: grid; gap: 7px; }
+.graph-route-options { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+.graph-route-options > .graph-form-group { margin-top: 7px; }
+.graph-route-preview { background: #f4f7fc; border-radius: 8px; padding: 8px 10px; }
+#graph-extraction { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+#graph-extraction-status { margin: 0; flex: 1 1 210px; }
+#graph-extraction-status:empty { display: none; }
+.graph-attachment { margin: 0 0 7px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.graph-attachment figcaption { display: flex; align-items: center; justify-content: space-between; gap: 6px; overflow-wrap: anywhere; }
+.graph-attachment :is(img,video) { display: block; max-width: 100%; max-height: 230px; border-radius: 6px; }
+.graph-drop-area { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; border: 1px dashed #9eb4d1; border-radius: 8px; padding: 8px 10px; }
+#inbox-view .inbox-layout { grid-template-columns: minmax(0, 1fr); }
+#inbox-view .inbox-layout > div:last-child { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; align-items: start; }
+#inbox-view .inbox-layout .review-card { margin: 0; }
+@media (max-width: 640px) {
+  .graph-header, .graph-capture { flex-wrap: wrap; }
+  .graph-capture textarea { flex-basis: 100%; }
+  .graph-route { display: flex; flex-direction: column; }
+  #inbox-view .inbox-layout > div:last-child { grid-template-columns: 1fr; }
+}

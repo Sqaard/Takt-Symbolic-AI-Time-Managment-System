@@ -6,6 +6,12 @@
   <title>Takt Calendar</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
+  <script src="/task-graph.js" defer></script>
+  <link rel="stylesheet" href="/task-graph.css">
+  <script src="/knowledge-graph.js" defer></script>
+  <link rel="stylesheet" href="/knowledge-graph.css">
+  <script src="/calendar-fields.js" defer></script>
+  <link rel="stylesheet" href="/calendar-fields.css">
 </head>
 <body>
   <aside class="sidebar">
@@ -33,12 +39,13 @@
         <div id="demo-banner" class="demo-banner" hidden><div><span class="pill">Demo</span><span>A sample study week. Try editing a task or adding a meeting.</span></div><div class="demo-actions"><button class="text-button" id="use-plan">Use this plan</button><button class="text-button" id="start-clean">Start empty ↗</button></div></div>
         <div class="workspace-grid">
           <section class="calendar-card" aria-label="Calendar schedule">
+            <div id="graph-calendar-notes" class="graph-calendar-notes" hidden></div>
             <div class="calendar-toolbar">
-              <h2 id="date-range"></h2>
+              <h2><button type="button" id="jump-date" class="calendar-date-heading" title="Jump to date (G)" aria-haspopup="dialog" aria-expanded="false"><span id="date-range"></span><span class="calendar-date-chevron" aria-hidden="true">⌄</span><span class="calendar-sr-only">. Jump to date</span></button></h2>
               <div class="calendar-actions">
                 <div class="range-control" aria-label="Navigate the calendar" role="group">
                   <button class="icon-button" id="prev-range" aria-label="Previous period"><span aria-hidden="true">‹</span></button>
-                  <button class="subtle" id="go-today">Today</button>
+                  <button class="subtle" id="go-today" title="Go to today (T)">Today</button>
                   <button class="icon-button" id="next-range" aria-label="Next period"><span aria-hidden="true">›</span></button>
                 </div>
                 <select id="calendar-range" aria-label="Planning horizon"><option value="1">Day</option><option value="7">Week</option><option value="14">2 weeks</option><option value="31">Month</option></select>
@@ -59,7 +66,7 @@
             <div class="calendar-scroll" tabindex="0" role="region" aria-label="Calendar time grid"><div id="calendar" class="calendar"></div></div>
             <div class="calendar-footer">
               <div class="plan-summary" id="summary-cards"></div>
-              <div class="footer-actions"><button class="text-button" id="why-plan-link">Why this plan</button><button class="text-button" id="export-ics">Export</button></div>
+              <div class="footer-actions"><button class="text-button" data-view="knowledge">Knowledge Graph</button><button class="text-button" id="why-plan-link">Why this plan</button><button class="text-button" id="export-ics">Export</button></div>
             </div>
           </section>
           <aside class="task-panel" aria-label="Tasks and events">
@@ -93,28 +100,48 @@
         <div class="card settings-card"><h2>Class schedules</h2><p class="muted">Include class schedules and other recurring events from Google Calendar.</p><button class="text-button" id="habits-calendar-link">Choose source calendars ↗</button></div>
       </section>
       <section id="inbox-view" hidden>
-        <div class="inbox-layout">
-          <div>
-            <section class="card inbox-capture">
-              <h2>Quick capture</h2>
-              <p class="muted">Save a rough note now. When you know what to do, turn it into a task for your calendar.</p>
-              <form id="inbox-form">
-                <input name="text" aria-label="Inbox note" maxlength="500" placeholder="For example, report for Friday…" required>
-                <button class="primary" type="submit">Add note</button>
-              </form>
-              <details class="view-example" open>
-                <summary>Example · From a note to a task</summary>
-                <p>Save “Report for Friday.” Choose <strong>Turn into task</strong> and rename it “Draft the report outline.” Set 45 minutes and a Friday deadline. When you save, the task appears in <strong>My Calendar</strong> and the note is marked <strong>Task created</strong>.</p>
-              </details>
-            </section>
-            <section class="card inbox-list-card">
-              <div class="section-row">
-                <h2>Captured notes <span id="inbox-count" class="count-badge"></span></h2>
-                <button class="text-button" id="archive-inbox" hidden>Clear converted</button>
-              </div>
-              <div id="inbox-list"></div>
-            </section>
+        <section class="card graph-workspace" aria-labelledby="graph-title">
+          <header class="graph-header">
+            <div><h2 id="graph-title">Task Life Graph</h2><p class="muted">Capture a thought, decide what it needs, and send it to the right board.</p></div>
+            <div class="graph-tools">
+              <button type="button" class="text-button" data-view="knowledge">Knowledge Graph</button>
+              <button type="button" class="subtle" id="graph-settings-button">Board rules</button>
+            </div>
+          </header>
+          <form id="graph-capture" class="graph-capture">
+            <textarea name="text" lang="en" aria-label="New sticky note" placeholder="For example, send the report tomorrow at 7 PM." rows="2" maxlength="500" required></textarea>
+            <button type="submit" class="primary">Add sticky note</button>
+          </form>
+          <div id="graph-focus" class="graph-focus" hidden></div>
+          <div id="graph-due" class="graph-due" hidden></div>
+          <div class="graph-route" role="group" aria-label="Task Life Graph boards">
+            <div id="graph-origin" class="graph-origin"></div>
+            <div id="graph-destinations" class="graph-destinations"></div>
           </div>
+          <div class="graph-toolbar">
+            <div><h3 id="graph-board-title">Inbox</h3><p id="graph-board-description" class="muted"></p></div>
+            <div class="graph-tools" role="group" aria-label="Board zoom">
+              <button class="subtle" type="button" id="graph-zoom-out" aria-label="Zoom out">−</button>
+              <button class="subtle" type="button" id="graph-zoom-reset" aria-label="Reset zoom">100%</button>
+              <button class="subtle" type="button" id="graph-zoom-in" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+          <details id="graph-engage" class="graph-engage" hidden>
+            <summary>Choose what to work on now</summary>
+            <div class="graph-engage-controls">
+              <label>Context<input id="graph-filter-context" placeholder="For example, Campus"></label>
+              <label>Time available, minutes<input id="graph-filter-time" type="number" min="1" placeholder="Any"></label>
+              <label>Energy available<select id="graph-filter-energy"><option value="3">High</option><option value="2">Medium</option><option value="1">Low</option></select></label>
+              <button class="subtle" type="button" id="graph-find-next">Find next action</button>
+            </div>
+            <div id="graph-engage-results" aria-live="polite"></div>
+          </details>
+          <div id="graph-scroll" class="graph-scroll" tabindex="0" aria-label="Sticky note canvas. Drag an empty area to pan.">
+            <div id="graph-world" class="graph-world"><div id="graph-surface" class="graph-surface"></div></div>
+          </div>
+          <p class="graph-help muted">Drag notes by their handles. Drop one on a board to route it, or drop a file on the note to attach it.</p>
+        </section>
+        <div class="inbox-layout">
           <div>
             <section class="card review-card"><h2>Daily highlight</h2><p class="muted">One result that would make today feel worthwhile.</p><div id="highlight-box"></div><button class="subtle" id="choose-highlight">Choose from tasks</button></section>
             <section class="card review-card"><h2>Review checklist</h2><div class="review-checks"><span>Open inbox notes</span><strong id="review-inbox-open">—</strong><span>Projects without a next action</span><strong id="review-projects-open">—</strong><span>Tasks delayed repeatedly</span><strong id="review-delayed">—</strong></div><div class="review-actions"><button class="primary" data-review="daily">Complete daily review</button><button class="subtle" data-review="weekly">Complete weekly review</button></div><div id="last-review" class="muted small-copy"></div></section>
@@ -122,6 +149,36 @@
         </div>
       </section>
       <section id="reasoning-view" hidden><div id="reasoning-content"></div></section>
+      <section id="knowledge-view" hidden aria-label="Knowledge Graph">
+        <div class="card kg-workspace">
+          <div class="kg-toolbar">
+            <div class="panel-tabs kg-modes" role="group" aria-label="Graph view">
+              <button class="panel-tab active" type="button" data-kg-mode="workspace" aria-pressed="true">Workspace</button>
+              <button class="panel-tab" type="button" data-kg-mode="rules" aria-pressed="false">Rules</button>
+              <button class="panel-tab" type="button" data-kg-mode="inference" aria-pressed="false">Inferences</button>
+            </div>
+            <label class="kg-search">
+              <span class="kg-sr-only">Search nodes</span>
+              <input type="search" id="kg-search" placeholder="Search nodes…">
+            </label>
+          </div>
+          <div class="notice kg-stale" id="kg-stale" hidden>
+            <span id="kg-stale-text">Build a plan to see calendar assignments and planner inferences.</span>
+            <button type="button" class="text-button" data-build-plan>Build plan</button>
+          </div>
+          <p id="kg-help" class="muted kg-help">Select a node to see its relationships.</p>
+          <div class="kg-layout">
+            <div id="kg-viewport" class="kg-viewport" role="region" tabindex="0" aria-label="Graph nodes and connections">
+              <div id="kg-stage" class="kg-stage">
+                <canvas id="kg-edges" aria-hidden="true"></canvas>
+                <div id="kg-columns" class="kg-columns"></div>
+              </div>
+              <p id="kg-empty" class="kg-empty" hidden></p>
+            </div>
+            <aside id="kg-inspector" class="kg-inspector" aria-label="Selected node details"></aside>
+          </div>
+        </div>
+      </section>
 
       <section id="settings-view" hidden>
         <section class="card settings-card google-card" id="google-card"><div class="google-heading"><div><h2>Google Calendar</h2><p class="muted">Read your availability and keep task blocks up to date in a dedicated Takt calendar.</p></div><span class="status-tag" id="google-status">Not connected</span></div><div id="google-content"></div><details class="view-example"><summary>Example · Include your class schedule</summary><p>After connecting, select your university calendar as a source. Existing classes reserve time when you build your plan.</p></details><input type="file" id="google-client-file" accept=".json,application/json" hidden></section>
@@ -135,7 +192,7 @@
     </div>
   </main>
 
-  <dialog id="task-dialog"><form id="task-form"><div class="dialog-heading"><div><h2 id="task-dialog-title">New task</h2></div><button type="button" class="icon-button close-dialog" aria-label="Close">×</button></div><input name="id" type="hidden"><input name="inbox_id" type="hidden"><p class="muted small-copy" id="inbox-task-help" hidden>Give the task a specific name, estimate the time it needs and add a deadline if it has one.</p><label>What needs to be done?<input name="title" maxlength="120" placeholder="For example, prepare a presentation" required autofocus></label><div class="form-grid"><label>Duration, minutes<input name="duration_min" type="number" min="15" max="720" step="15" value="60" required></label><label>Priority<select name="priority"><option value="3">High · 6 points</option><option value="2" selected>Medium · 3 points</option><option value="1">Low · 1 point</option></select></label></div><div class="form-grid"><label>Earliest start<input name="earliest" type="datetime-local"></label><label>Finish by<input name="deadline" type="datetime-local"></label></div><label>Preferred time<select name="preference"><option value="any">Any time</option><option value="morning">Morning, before 13:00</option><option value="afternoon">Afternoon, from 14:00</option></select></label><label class="check-label"><input name="mandatory" type="checkbox" checked> Must be included in this plan</label><label class="check-label"><input name="paused" type="checkbox"> Pause scheduling</label><details class="clarify-fields" open><summary>First step and outcome (optional)</summary><label>Next action<input name="next_action" maxlength="240" placeholder="For example, list three sections"></label><label>Done means<textarea name="finish_condition" rows="2" maxlength="240" placeholder="For example, outline saved in the shared doc"></textarea></label><div class="form-grid"><label>Project or outcome<input name="project_id" maxlength="64" placeholder="Optional project name"></label><label>State<select name="lifecycle"><option value="ready">Ready</option><option value="waiting">Waiting for someone</option><option value="deferred">Deferred</option><option value="needs_clarification">Still deciding what to do</option></select></label></div></details><details class="spacing-fields"><summary>Session spacing</summary><div class="form-grid"><label>Activity group<input name="activity_group" maxlength="80" placeholder="Defaults to the task name"></label><label>Minimum day distance<select name="min_gap_days"><option value="">Auto · different days</option><option value="0">Allow the same day</option><option value="1">1 · different days</option><option value="2">2 · one full day between</option><option value="3">3 days</option><option value="7">7 days</option><option value="14">14 days</option></select></label></div><p class="muted small-copy">Repeated names share an activity group. The strictest explicit interval applies. Distances are calendar days.</p></details><label class="field-label">Complete these first</label><div id="dependency-options" class="dependency-options"></div><details class="advanced-fields"><summary>Notes and pinned time</summary><label>Note<textarea name="notes" rows="2" maxlength="2000" placeholder="What does done look like?"></textarea></label><label>Pin an exact start time<input name="pinned_start" type="datetime-local" step="900"></label><p class="muted small-copy">A pinned block is mandatory. Each task occupies one continuous block on a 15-minute grid.</p></details><div id="task-form-error" class="form-error" role="alert" hidden></div><div class="dialog-footer"><button type="button" class="danger-text" id="delete-task" hidden>Delete task</button><div class="dialog-footer-right"><button type="button" class="subtle close-dialog">Cancel</button><button class="primary" type="submit">Save task</button></div></div></form></dialog>
+  <dialog id="task-dialog"><form id="task-form"><div class="dialog-heading"><div><h2 id="task-dialog-title">New task</h2></div><button type="button" class="icon-button close-dialog" aria-label="Close">×</button></div><input name="id" type="hidden"><input name="inbox_id" type="hidden"><p class="muted small-copy" id="inbox-task-help" hidden>Give the task a specific name, estimate the time it needs and add a deadline if it has one.</p><label>What needs to be done?<input name="title" maxlength="120" placeholder="For example, prepare a presentation" required autofocus></label><div class="form-grid"><label>Duration, minutes<input name="duration_min" type="number" min="15" max="720" step="15" value="60" required></label><label>Priority<select name="priority"><option value="3">High · 6 points</option><option value="2" selected>Medium · 3 points</option><option value="1">Low · 1 point</option></select></label></div><div class="form-grid"><label>Earliest start<input name="earliest" type="datetime-local"></label><label>Finish by<input name="deadline" type="datetime-local"></label></div><label>Preferred time<select name="preference"><option value="any">Any time</option><option value="morning">Morning, before 13:00</option><option value="afternoon">Afternoon, from 14:00</option></select></label><label class="check-label"><input name="mandatory" type="checkbox" checked> Must be included in this plan</label><label class="check-label" id="resume-scheduling" hidden><input name="resume_scheduling" type="checkbox"> Resume scheduling on save</label><details class="clarify-fields" open><summary>First step and outcome (optional)</summary><label>Next action<input name="next_action" maxlength="240" placeholder="For example, list three sections"></label><label>Done means<textarea name="finish_condition" rows="2" maxlength="240" placeholder="For example, outline saved in the shared doc"></textarea></label><div class="form-grid"><label>Project or outcome<input name="project_id" maxlength="64" placeholder="Optional project name"></label><label>State<select name="lifecycle"><option value="ready">Ready</option><option value="waiting">Waiting for someone</option><option value="deferred">Deferred</option><option value="needs_clarification">Still deciding what to do</option></select></label></div></details><details class="spacing-fields"><summary>Spacing between repeated sessions</summary><p class="muted small-copy">Use this for repeated activities such as Gym. Related tasks share a spacing rule.</p><div class="form-grid"><label>Activity group<input name="activity_group" maxlength="80" placeholder="Defaults to the task name"></label><label>Minimum day distance<select name="min_gap_days"><option value="">Auto · separate matching sessions</option><option value="0">Allow the same day</option><option value="1">1 · different days</option><option value="2">2 · one full day between</option><option value="3">3 days</option><option value="7">7 days</option><option value="14">14 days</option></select></label></div><p class="muted small-copy">Matching names use the same group by default. A gap of 2 leaves one full day between sessions, so Monday pairs with Wednesday or later.</p></details><label class="field-label">Complete these first</label><div id="dependency-options" class="dependency-options"></div><details class="advanced-fields"><summary>Notes and pinned time</summary><label>Note<textarea name="notes" rows="2" maxlength="2000" placeholder="What does done look like?"></textarea></label><label>Pin an exact start time<input name="pinned_start" type="datetime-local" step="900"></label><p class="muted small-copy">A pinned block is mandatory. Each task occupies one continuous block on a 15-minute grid.</p></details><div id="task-form-error" class="form-error" role="alert" hidden></div><div class="dialog-footer"><button type="button" class="danger-text" id="delete-task" hidden>Delete task</button><div class="dialog-footer-right"><button type="button" class="subtle close-dialog">Cancel</button><button class="primary" type="submit">Save task</button></div></div></form></dialog>
 
   <dialog id="event-dialog"><form id="event-form"><div class="dialog-heading"><div><h2>Calendar event</h2></div><button type="button" class="icon-button close-dialog" aria-label="Close">×</button></div><input name="id" type="hidden"><label>Title<input name="title" maxlength="120" placeholder="Classes, a meeting, a workout…" required></label><div class="form-grid"><label>Start<input name="start" type="datetime-local" required></label><label>End<input name="end" type="datetime-local" required></label></div><p class="muted small-copy">The planner keeps this time busy and leaves a buffer before and after the event.</p><div id="event-form-error" class="form-error" role="alert" hidden></div><div class="dialog-footer"><button type="button" class="danger-text" id="delete-event" hidden>Delete event</button><div class="dialog-footer-right"><button type="button" class="subtle close-dialog">Cancel</button><button class="primary" type="submit">Save event</button></div></div></form></dialog>
 
@@ -143,5 +200,87 @@
   <dialog id="habit-dialog"><form id="habit-form"><div class="dialog-heading"><div><h2 id="habit-title">New habit</h2></div><button class="icon-button close-dialog" type="button" aria-label="Close">×</button></div><input name="id" type="hidden"><label>Habit name<input name="title" maxlength="120" placeholder="Gym, sleep, reading…" required></label><label>How should it fit your day?<select name="kind"><option value="flexible">Flexible · find time for each session</option><option value="fixed">Fixed · protect the same time</option></select></label><div class="form-grid"><label>Duration, minutes<input name="duration_min" type="number" min="15" max="720" step="15" value="60" required></label><label>Priority<select name="priority"><option value="3">High</option><option value="2" selected>Medium</option><option value="1">Low</option></select></label></div><label class="field-label">Allowed days</label><div class="weekday-picker" id="habit-weekdays"></div><div id="habit-fixed-fields"><label>Start time<input name="time" type="time" step="900" value="23:00"></label><p class="muted small-copy">A routine may cross midnight. Sleep from 23:00 for 480 minutes protects the night until 07:00.</p></div><div id="habit-flex-fields"><div class="form-grid"><label>Sessions per week<input name="sessions_per_week" type="number" min="1" max="7" value="3"></label><label>Minimum day distance<input name="min_gap_days" type="number" min="0" max="14" value="1"></label></div><div class="form-grid"><label>Earliest time<input name="window_start" type="time" step="900" value="09:00"></label><label>Latest finish<input name="window_end" type="time" step="900" value="21:00"></label></div><p class="muted small-copy">Weekly targets use Monday–Sunday and are prorated at the edges of the selected period. An interval of 2 leaves one full calendar day between sessions.</p><label class="check-label"><input name="mandatory" type="checkbox" checked> Treat these sessions as commitments</label></div><label class="check-label"><input name="enabled" type="checkbox" checked> Include this habit in my plan</label><div class="form-error" id="habit-error" role="alert" hidden></div><div class="dialog-footer"><button type="button" class="danger-text" id="delete-habit" hidden>Delete habit</button><div class="dialog-footer-right"><button type="button" class="subtle close-dialog">Cancel</button><button class="primary" type="submit">Save habit</button></div></div></form></dialog>
   <dialog id="confirm-dialog"><form method="dialog"><div class="dialog-heading"><h2 id="confirm-title"></h2><button class="icon-button" value="cancel" aria-label="Close">×</button></div><p class="muted" id="confirm-copy"></p><div class="dialog-footer-right"><button class="subtle" value="cancel">Cancel</button><button class="primary" value="confirm" id="confirm-action">Continue</button></div></form></dialog>
   <div id="toast" class="toast" role="status" hidden></div>
+  <dialog id="graph-card-dialog" aria-labelledby="graph-card-title">
+    <form id="graph-card-form">
+      <div class="dialog-heading"><h2 id="graph-card-title">Sticky note</h2><button type="button" class="icon-button close-dialog" aria-label="Close">×</button></div>
+      <label>Card text<textarea name="text" maxlength="500" required></textarea></label>
+      <label>Notes<textarea name="notes" maxlength="500"></textarea></label>
+      <p id="graph-card-reason" class="muted"></p>
+      <div id="graph-card-links" class="graph-card-links"></div>
+      <div id="graph-attachments"></div>
+      <div class="graph-drop-area">
+        <button type="button" class="subtle" id="graph-choose-files" aria-describedby="graph-file-hint">Attach files</button>
+        <p class="muted small-copy" id="graph-file-hint">Photos, videos, or other files. Up to 20 MB each.</p>
+        <input id="graph-file-input" type="file" multiple hidden>
+      </div>
+      <div id="graph-card-actions" class="graph-card-actions"></div>
+      <div class="dialog-footer"><button type="button" class="subtle close-dialog">Close</button><button class="primary" type="submit">Save note</button></div>
+    </form>
+  </dialog>
+  <dialog id="graph-route-dialog" aria-labelledby="graph-route-title">
+    <form id="graph-route-form">
+      <div class="dialog-heading"><h2 id="graph-route-title">Clarify this note</h2><button type="button" class="icon-button close-dialog" aria-label="Close">×</button></div>
+      <p id="graph-route-note" class="muted"></p>
+      <div id="graph-extraction" hidden>
+        <button type="button" id="graph-analyze" class="subtle">Analyze with DeepSeek</button>
+        <p class="muted small-copy" id="graph-extraction-status" role="status"></p>
+      </div>
+      <label>Does it require an action?<select name="actionable" required><option value="">Choose an answer</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+      <div class="graph-form-group" data-route="inactive" hidden>
+        <label>Where does it belong?<select name="keep" required><option value="" selected disabled>Choose a destination</option><option value="someday">Someday / Maybe · revisit an idea</option><option value="reference">Reference · keep for later use</option><option value="tickler">Tickler · bring it back on a date</option><option value="calendar">Calendar · date-specific information</option><option value="trash">Trash · discard</option></select></label>
+        <label data-route="review_date" hidden>Review or calendar date<input name="review_on" type="date"></label>
+      </div>
+      <div class="graph-form-group" data-route="active" hidden>
+        <label>How should it be handled?<select name="kind"><option value="next">One action I can take</option><option value="project">An outcome that needs multiple actions</option><option value="waiting">Someone else owns the next action</option><option value="fixed">A commitment at a specific time</option><option value="batch">A small, non-urgent action to batch</option></select></label>
+      </div>
+      <div class="graph-form-group" data-route="action" hidden>
+        <label>What is the next concrete action?<input name="action" maxlength="240"></label>
+        <details class="graph-route-options">
+          <summary>Task details</summary>
+          <div class="graph-form-group">
+            <label>Estimated minutes<input name="minutes" type="number" min="1" max="720" value="30" required></label>
+            <label class="check-label" data-route="fast" hidden><input type="checkbox" name="done_now"> I did this during processing</label>
+            <div class="graph-form-group" data-route="next" hidden>
+              <label>Prerequisite or minimum usable result<select name="depends_card"></select></label>
+              <div class="form-grid">
+                <label>Context<input name="action_context" maxlength="80" placeholder="For example, At the computer"></label>
+                <label>Energy needed<select name="energy"><option value="1">Low</option><option value="2" selected>Medium</option><option value="3">High</option></select></label>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+      <div class="graph-form-group" data-route="next" hidden>
+        <label>Priority<select name="priority"><option value="1">Low</option><option value="2" selected>Medium</option><option value="3">High</option></select></label>
+        <div class="form-grid"><label>Finish by<input type="datetime-local" name="deadline"></label><label>Must happen on this day<input type="date" name="day"></label></div>
+        <label>Preferred deadline reserve, minutes<input type="number" name="buffer_min" min="0" max="720" step="15" value="0"></label>
+        <label class="check-label"><input type="checkbox" name="mandatory"> Must be included when planning</label>
+      </div>
+      <div class="graph-form-group" data-route="waiting" hidden>
+        <label>Who owns it?<input name="owner" maxlength="100"></label>
+        <label>Follow up at or after<input name="follow_up" type="datetime-local"></label>
+      </div>
+      <div class="graph-form-group" data-route="fixed" hidden>
+        <div class="form-grid"><label>Starts<input name="start" type="datetime-local"></label><label>Ends<input name="end" type="datetime-local"></label></div>
+      </div>
+      <label data-route="batch" hidden>Shared context, e.g. Email<input name="context" maxlength="80"></label>
+      <p id="graph-route-preview" class="graph-route-preview muted" aria-live="polite"></p>
+      <p id="graph-route-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-footer"><button type="button" class="subtle close-dialog">Cancel</button><button class="primary" type="submit" id="graph-route-save">Route card</button></div>
+    </form>
+  </dialog>
+  <dialog id="graph-settings" aria-labelledby="graph-settings-title">
+    <form id="graph-settings-form">
+      <div class="dialog-heading"><h2 id="graph-settings-title">Board rules</h2><button type="button" class="icon-button close-dialog" aria-label="Close">×</button></div>
+      <div class="form-grid">
+        <label>Maximum actions in progress<input type="number" name="wip_limit" min="1" max="20" required></label>
+        <label>Next actions per project<input type="number" name="next_limit" min="1" max="12" required></label>
+        <label>Maximum batch minutes<input type="number" name="batch_min" min="15" max="120" step="15" required></label>
+        <label>Review ideas after days<input type="number" name="review_days" min="1" max="365" required></label>
+      </div>
+      <button type="button" class="text-button" data-view="habits">Manage protected recovery time in Habits</button>
+      <div class="dialog-footer"><button type="button" class="subtle close-dialog">Cancel</button><button class="primary" type="submit">Save rules</button></div>
+    </form>
+  </dialog>
 </body>
 </html>

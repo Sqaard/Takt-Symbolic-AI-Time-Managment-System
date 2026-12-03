@@ -1,0 +1,137 @@
+
+.calendar-date-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  padding: 4px 5px;
+  margin: -4px -5px;
+  font: inherit;
+  text-align: left;
+}
+.calendar-date-heading:hover, .calendar-date-heading[aria-expanded="true"] { background: #edf3fb; }
+.calendar-date-chevron { color: #657187; font-size: 18px; line-height: 1; }
+
+.english-date-field { position: relative; display: block; min-width: 0; }
+.english-date-field input.english-date-text { width: 100%; padding-inline-end: 45px; }
+.english-date-toggle {
+  position: absolute;
+  right: 5px;
+  bottom: 4px;
+  width: 35px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: transparent;
+  color: #425571;
+  cursor: pointer;
+}
+.english-date-toggle:hover, .english-date-toggle[aria-expanded="true"] { background: #e7effb; color: #0058c1; }
+.english-date-icon {
+  position: relative;
+  display: block;
+  inline-size: 15px;
+  block-size: 15px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+.english-date-icon.date::before {
+  position: absolute;
+  content: "";
+  inset: 3px 0 auto;
+  border-top: 1.5px solid currentColor;
+}
+.english-date-icon.time { border-radius: 50%; }
+.english-date-icon.time::before {
+  position: absolute;
+  content: "";
+  inset: 2px auto auto 6px;
+  height: 5px;
+  width: 3px;
+  border-bottom: 1.5px solid;
+  border-left: 1.5px solid;
+}
+.english-picker {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: min(338px, calc(100vw - 20px));
+  max-height: calc(100dvh - 20px);
+  overflow: auto;
+  margin: 0;
+  padding: 13px;
+  border: 1px solid #dbe2ec;
+  border-radius: 15px;
+  background: #fff;
+  color: #1d2330;
+  box-shadow: 0 13px 35px #2032512e;
+  font: inherit;
+  overscroll-behavior: contain;
+}
+.english-picker button { cursor: pointer; }
+.english-picker-quick, .english-picker-month, .english-picker-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.english-picker-quick { flex-wrap: wrap; }
+.english-quick, .english-picker-month button {
+  min-height: 33px;
+  border: 0;
+  border-radius: 7px;
+  padding: 4px 9px;
+  background: #eef2f7;
+  color: #334962;
+  font-size: 13px;
+  font-weight: 630;
+}
+.english-quick:hover, .english-picker-month button:hover { background: #dfeafb; color: #034da5; }
+.english-picker-month { margin: 12px 0 7px; justify-content: space-between; }
+.english-picker-month button { min-width: 33px; font-size: 21px; line-height: 1; }
+.english-weekdays, .english-picker-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0,1fr));
+  gap: 2px;
+}
+.english-weekdays {
+  margin-bottom: 3px;
+  text-align: center;
+  color: #56687d;
+  font-size: 12px;
+  font-weight: 630;
+}
+.english-day {
+  position: relative;
+  min-width: 0;
+  min-height: 34px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 3px 2px 5px;
+  background: #fff;
+  color: #22354a;
+  font-size: 14px;
+  text-align: center;
+}
+.english-day.outside { color: #68778a; }
+.english-day:hover, .english-day[aria-pressed="true"] { background: #e8f2ff; color: #0c51a2; }
+.english-day[aria-current="date"] { border-color: #aac9ee; font-weight: 730; }
+.english-day[aria-pressed="true"] { border-color: #0065d8; font-weight: 700; }
+.english-day-load {
+  position: absolute;
+  inset: auto 4px 3px;
+  height: 2px;
+  border-radius: 10px;
+  background: linear-gradient(to right,#5075a8 var(--day-load),#dbe5f2 var(--day-load));
+}
+.english-picker-hint { margin: 7px 0 0; color: #586b83; font-size: 12px; }
+.english-picker-clock { display: grid; gap: 7px; margin-block: 12px; }
+.english-picker-clock label { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 9px; font-size: 14px; }
+.english-picker-clock input { min-height: 33px; }
+.english-picker-footer { border-top: 1px solid #e2e8ef; margin-top: 9px; padding-top: 8px; }
+.english-picker-footer span { flex: 1; min-width: 0; color: #40556d; font-size: 13px; }
+.english-picker-footer button { min-height: 34px; }
+.calendar-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

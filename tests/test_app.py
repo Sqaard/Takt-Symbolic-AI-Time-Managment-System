@@ -39,7 +39,7 @@ class ApplicationTests(unittest.TestCase):
 
     def test_state_and_static_resources(self):
         status,state=self.request('/api/state');self.assertEqual(status,200);self.assertIn('csrf_token',state);self.assertEqual(state['settings']['timezone'],'Asia/Shanghai')
-        for path in ('/','/app.js','/style.css','/favicon.svg','/google-setup'):
+        for path in ('/','/app.js','/style.css','/favicon.svg','/google-setup','/knowledge-graph.js','/knowledge-graph.css','/calendar-fields.js','/calendar-fields.css'):
             self.assertEqual(self.request(path)[0],200)
         self.assertEqual(self.request('/../app.py')[0],404)
 
@@ -91,6 +91,28 @@ class ApplicationTests(unittest.TestCase):
         self.assertIsNone(updated['demo_name'])
         self.assertEqual({t['id'] for t in updated['tasks']},ids)
 
+    def test_calendar_navigation_keeps_demo_mode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            server = make_server(Store(Path(directory) / "calendar.sqlite3"), 0, public_demo=True)
+            with server:
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    endpoint = f"http://127.0.0.1:{server.server_port}"
+                    with urlopen(endpoint + "/api/state", timeout=10) as response:
+                        original = json.load(response)
+                    request = Request(endpoint + "/api/calendar/view",
+                                      data=json.dumps({"revision": original["revision"], "horizon_days": 14}).encode(),
+                                      headers={"Content-Type": "application/json", "X-Takt-Token": original["csrf_token"]})
+                    with urlopen(request, timeout=10) as response:
+                        changed = json.load(response)
+                    self.assertEqual(changed["settings"]["horizon_days"], 14)
+                    self.assertEqual(changed["demo_name"], original["demo_name"])
+                    self.assertEqual(changed["tasks"], original["tasks"])
+                finally:
+                    server.shutdown()
+                    thread.join()
+
     def test_inbox_highlight_review_and_task_clarification(self):
         _,state=self.request('/api/state');token=state['csrf_token']
         previous_notes = len(state['inbox'])
@@ -135,6 +157,45 @@ class ApplicationTests(unittest.TestCase):
         body["revision"] = converted["revision"]
         body["item"] = {**task, "id": "duplicate-inbox-report"}
         self.assertEqual(self.request("/api/tasks/save", body, token)[0], 400)
+
+    def test_task_graph_routes_sticky_notes_and_persists_attachments(self):
+        _, state = self.request("/api/state")
+        token = state["csrf_token"]
+
+        def board(path, **data):
+            nonlocal state
+            status, result = self.request("/api/board/" + path, {"revision": state["revision"], **data}, token)
+            self.assertEqual(status, 200, result)
+            state = result
+
+        board("capture", text="Task graph test project")
+        project = state["inbox"][-1]["id"]
+        board("route", id=project, facts={"actionable": True, "project": True})
+        board("capture", text="Task graph test action", parent=project)
+        action = state["inbox"][-1]["id"]
+        board("move", id=action, x=131, y=246)
+        self.assertEqual(state["board"]["cards"][action]["x"], 131)
+        board("route", id=action, facts={"actionable": True, "action": "Draft a checklist", "minutes": 45})
+        meta = state["board"]["cards"][action]
+        task_id = meta["task_id"]
+        self.assertEqual(meta["group"], "next")
+        self.assertEqual(next(t["project_id"] for t in state["tasks"] if t["id"] == task_id), project)
+        board("capture", text="Task graph test idea")
+        idea = state["inbox"][-1]["id"]
+        board("route", id=idea, facts={"actionable": False, "keep": "someday"})
+        self.assertTrue(state["board"]["cards"][idea]["review_on"])
+        self.assertEqual(len([t for t in state["tasks"] if t["id"] == task_id]), 1)
+        board("capture", text="Task graph test scratch note")
+        scratch = state["inbox"][-1]["id"]
+        upload = Request(self.base + f"/api/attachment/upload?card={scratch}&name=demo.txt",
+                         data=b"demo attachment", headers={"Content-Type": "text/plain", "X-Takt-Token": token})
+        with urlopen(upload, timeout=10) as response:
+            attached = json.load(response)
+        file_id = next(file["id"] for file in attached["attachments"] if file["card_id"] == scratch)
+        self.assertEqual(self.request("/api/attachment/" + file_id), (200, b"demo attachment"))
+        result, state = self.request("/api/inbox/delete", {"revision": state["revision"], "id": scratch}, token)
+        self.assertEqual(result, 200)
+        self.assertEqual(self.request("/api/attachment/" + file_id)[0], 404)
 
     def test_revision_guard_validation_persistence_and_backup(self):
         _,state=self.request('/api/state');token=state['csrf_token']
